@@ -189,6 +189,20 @@
       pinLocks = [{ x: W - 180, y: H - 96, unlocked: false, anim: 0 }];
       rhythm.sequence = [0];
       contaminationZones = [];
+    } else if (lvl === 2) {
+      // Level 2: Two separate platform lanes, 2 switches, 2 pin-locks, unstable platforms active
+      switches = [
+        { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: W - 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 }
+      ];
+      pinLocks = [
+        { x: 200, y: 150, unlocked: false, anim: 0 },
+        { x: W - 200, y: 150, unlocked: false, anim: 0 }
+      ];
+      rhythm.sequence = [0, 1];
+      contaminationZones = [
+        { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 0 }
+      ];
     } else {
       switches = [
         { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
