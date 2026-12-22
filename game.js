@@ -18,7 +18,9 @@
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayDesc = document.getElementById("overlayDesc");
+  const levelSelectEl = document.getElementById("levelSelect");
   const startBtn = document.getElementById("startBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -248,14 +250,36 @@
     updateHud();
   }
 
-  function resetGame() {
+  // Session-scoped 5-level progression
+  let unlockedLevel = Number(sessionStorage.getItem("hs_unlockedLevel") || "1");
+  let selectedLevel = 1;
+
+  function renderLevelSelect() {
+    if (!levelSelectEl) return;
+    levelSelectEl.innerHTML = "";
+    for (let lvl = 1; lvl <= 5; lvl++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `level-chip${lvl === selectedLevel ? " active" : ""}`;
+      btn.textContent = lvl <= unlockedLevel ? `Lvl ${lvl}` : `🔒 ${lvl}`;
+      btn.disabled = lvl > unlockedLevel;
+      btn.addEventListener("click", () => {
+        selectedLevel = lvl;
+        renderLevelSelect();
+      });
+      levelSelectEl.appendChild(btn);
+    }
+  }
+  renderLevelSelect();
+
+  function resetGame(startLevel = selectedLevel) {
     state.running = true;
     state.paused = false;
     state.victory = false;
     state.score = 0;
     state.combo = 1;
     state.comboTimer = 0;
-    state.level = 1;
+    state.level = startLevel;
     state.pulseCount = 0;
     state.vitality = 5;
     state.time = 0;
@@ -264,6 +288,8 @@
     state.pulseCooldown = 0;
     state.shake = 0;
     pauseBtn.textContent = "Pause";
+    nextLevelBtn.classList.add("hidden");
+    startBtn.classList.remove("hidden");
 
     player.x = W / 2 - 120;
     player.y = H - 64;
@@ -286,7 +312,7 @@
     pulses = [];
     floatingTexts = [];
 
-    setupLevel(1);
+    setupLevel(startLevel);
 
     for (let i = 0; i < 4; i++) {
       spawnSpore();
@@ -611,8 +637,17 @@
 
   startBtn.addEventListener("click", () => {
     overlay.classList.add("hidden");
-    resetGame();
+    resetGame(selectedLevel);
     playTone(520, 0.14, "sine", 0.08);
+  });
+
+  nextLevelBtn.addEventListener("click", () => {
+    overlay.classList.add("hidden");
+    nextLevelBtn.classList.add("hidden");
+    startBtn.classList.remove("hidden");
+    state.running = true;
+    setupLevel(selectedLevel);
+    playTone(620, 0.16, "sine", 0.08);
   });
 
   function update(dt) {
@@ -874,15 +909,18 @@
         playTone(880, 0.35, "sine", 0.1);
         return;
       }
-      floatingTexts.push({
-        x: W / 2,
-        y: 120,
-        text: `LEVEL ${state.level + 1} ENTERED!`,
-        life: 1.5,
-        color: "#8be0b8"
-      });
+      unlockedLevel = Math.min(5, Math.max(unlockedLevel, state.level + 1));
+      sessionStorage.setItem("hs_unlockedLevel", String(unlockedLevel));
+      selectedLevel = state.level + 1;
+      renderLevelSelect();
+
+      state.running = false;
+      overlayTitle.textContent = `Level ${state.level} Complete!`;
+      overlayDesc.textContent = `You unlocked the conservatory gate with ${state.score} blooms. Ready for Level ${selectedLevel}?`;
+      startBtn.classList.add("hidden");
+      nextLevelBtn.classList.remove("hidden");
+      overlay.classList.remove("hidden");
       playTone(960, 0.22, "sine", 0.09);
-      setupLevel(state.level + 1);
       return;
     }
 

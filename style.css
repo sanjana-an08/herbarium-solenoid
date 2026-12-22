@@ -283,3 +283,41 @@ kbd {
   transform: translateY(-1px);
   filter: brightness(1.06);
 }
+
+.hidden {
+  display: none !important;
+}
+
+.level-select {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.level-chip {
+  background: rgba(10, 22, 17, 0.85);
+  border: 1px solid rgba(201, 162, 82, 0.45);
+  color: var(--brass-bright);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-family: system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+
+.level-chip.active {
+  background: rgba(201, 162, 82, 0.3);
+  border-color: var(--brass-bright);
+}
+
+.level-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
