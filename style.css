@@ -321,3 +321,24 @@ kbd {
   justify-content: center;
   gap: 10px;
 }
+
+@media (max-width: 720px) {
+  .conservatory-frame {
+    padding: 8px 10px 10px;
+    gap: 8px;
+  }
+  .hud-brand h1 {
+    font-size: 1rem;
+  }
+  .stat-pill,
+  .brass-btn {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .overlay-card {
+    padding: 16px 18px;
+  }
+  .overlay-card h2 {
+    font-size: 1.4rem;
+  }
+}
