@@ -117,8 +117,10 @@
     { x: W - 208, y: 224, w: 180, h: 16 },
     { x: 24, y: H - 56, w: 260, h: 16 },
     { x: W - 284, y: H - 56, w: 260, h: 16 },
-    { x: 280, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
-    { x: W - 376, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
+    { x: 280, y: 425, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false, respawnTimer: 0 },
+    { x: W - 376, y: 425, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false, respawnTimer: 0 },
+    { x: 220, y: 325, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false, respawnTimer: 0 },
+    { x: W - 316, y: 325, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false, respawnTimer: 0 },
     { x: 380, y: 170, w: 110, h: 16, moving: true, baseX: 380, rangeX: 90, speed: 1.2, phase: 0, activeFromLevel: 4 },
     { x: 0, y: H - 16, w: W, h: 16, isFloor: true }
   ];
@@ -132,7 +134,7 @@
     vx: 0,
     vy: 0,
     speed: 290,
-    jumpForce: 540,
+    jumpForce: 600,
     gravity: 1350,
     grounded: false,
     facing: 1,
@@ -777,14 +779,23 @@
       }
     }
 
-    // Update unstable platform countdowns
+    // Update unstable platform countdowns & regeneration
     for (const plat of platforms) {
-      if (plat.unstable && plat.triggered && !plat.collapsed) {
+      if (!plat.unstable) continue;
+      if (plat.triggered && !plat.collapsed) {
         plat.timer -= dt;
         if (plat.timer <= 0) {
           plat.collapsed = true;
+          plat.respawnTimer = 4.0;
           emitParticles(plat.x + plat.w / 2, plat.y + 8, "#a67c52", 14);
           playTone(150, 0.2, "sawtooth", 0.07);
+        }
+      } else if (plat.collapsed && state.level > 1) {
+        plat.respawnTimer -= dt;
+        if (plat.respawnTimer <= 0) {
+          plat.collapsed = false;
+          plat.triggered = false;
+          plat.timer = 2.0;
         }
       }
     }
