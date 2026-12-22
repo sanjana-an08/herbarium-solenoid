@@ -298,7 +298,7 @@
     scoreEl.textContent = String(state.score);
     levelEl.textContent = String(state.level);
     pulseEl.textContent = String(state.pulseCount);
-    vitalityEl.textContent = String(state.vitality);
+    vitalityEl.textContent = "♥".repeat(Math.max(0, state.vitality)) + "♡".repeat(Math.max(0, 5 - state.vitality));
 
     const levelProgress = Math.min(100, Math.floor(((state.score % 180) / 180) * 100));
     progressFillEl.style.width = `${levelProgress}%`;
@@ -725,6 +725,30 @@
           emitParticles(plat.x + plat.w / 2, plat.y + 8, "#a67c52", 14);
           playTone(150, 0.2, "sawtooth", 0.07);
         }
+      }
+    }
+
+    // Falling penalty check (if player falls below conservatory floor)
+    if (player.y > H + 20) {
+      state.vitality = Math.max(0, state.vitality - 1);
+      state.shake = 8;
+      player.x = 64;
+      player.y = H - 64;
+      player.vx = 0;
+      player.vy = 0;
+      player.hurtTimer = 1.0;
+      floatingTexts.push({
+        x: player.x + 12,
+        y: player.y - 14,
+        text: "FELL! -1",
+        life: 1.0,
+        color: "#e06c75"
+      });
+      playTone(170, 0.22, "sawtooth", 0.08);
+      updateHud();
+      if (state.vitality <= 0) {
+        endGame();
+        return;
       }
     }
 
