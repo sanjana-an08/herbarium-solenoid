@@ -121,6 +121,38 @@ body {
   color: var(--mint);
 }
 
+.status-idle {
+  color: var(--brass-bright);
+}
+
+.status-attract {
+  color: var(--mint);
+}
+
+.status-pulse {
+  color: #9d7bff;
+}
+
+.progress-pill {
+  gap: 8px;
+}
+
+.progress-track {
+  width: 64px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(201, 162, 82, 0.35);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #8be0b8, #f6d56f);
+  transition: width 0.2s ease;
+}
+
 .brass-btn {
   background: linear-gradient(180deg, rgba(201, 162, 82, 0.25), rgba(125, 95, 38, 0.25));
   border: 1px solid var(--brass);

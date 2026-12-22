@@ -19,21 +19,34 @@
 
       <div class="hud-stats">
         <div class="stat-pill">
+          <span class="stat-label">Level</span>
+          <span id="levelValue" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill">
           <span class="stat-label">Blooms</span>
           <span id="scoreValue" class="stat-value">0</span>
         </div>
         <div class="stat-pill">
-          <span class="stat-label">Combo</span>
-          <span id="comboValue" class="stat-value">x1</span>
+          <span class="stat-label">Pulses</span>
+          <span id="pulseValue" class="stat-value">0</span>
         </div>
         <div class="stat-pill">
-          <span class="stat-label">Tier</span>
-          <span id="levelValue" class="stat-value">1</span>
+          <span class="stat-label">Solenoid</span>
+          <span id="solenoidStatus" class="stat-value status-idle">Idle</span>
+        </div>
+        <div class="stat-pill progress-pill">
+          <span class="stat-label">Progress</span>
+          <div class="progress-track" aria-label="Level progress">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+          <span id="progressText" class="stat-value">0%</span>
         </div>
         <div class="stat-pill vitality-pill">
           <span class="stat-label">Vitality</span>
           <span id="vitalityValue" class="stat-value">5</span>
         </div>
+        <button id="pauseBtn" class="brass-btn" type="button" title="Pause or Resume">Pause</button>
+        <button id="restartBtn" class="brass-btn" type="button" title="Restart Game">Restart</button>
         <button id="muteBtn" class="brass-btn" type="button" title="Toggle Sound">Sound: On</button>
       </div>
     </header>

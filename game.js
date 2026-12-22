@@ -6,9 +6,14 @@
   ctx.imageSmoothingEnabled = false;
 
   const scoreEl = document.getElementById("scoreValue");
-  const comboEl = document.getElementById("comboValue");
   const levelEl = document.getElementById("levelValue");
+  const pulseEl = document.getElementById("pulseValue");
+  const solenoidStatusEl = document.getElementById("solenoidStatus");
+  const progressFillEl = document.getElementById("progressFill");
+  const progressTextEl = document.getElementById("progressText");
   const vitalityEl = document.getElementById("vitalityValue");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const restartBtn = document.getElementById("restartBtn");
   const muteBtn = document.getElementById("muteBtn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
@@ -56,10 +61,12 @@
   // Game state
   const state = {
     running: false,
+    paused: false,
     score: 0,
     combo: 1,
     comboTimer: 0,
     level: 1,
+    pulseCount: 0,
     vitality: 5,
     time: 0,
     spawnTimer: 0,
@@ -135,16 +142,19 @@
 
   function resetGame() {
     state.running = true;
+    state.paused = false;
     state.score = 0;
     state.combo = 1;
     state.comboTimer = 0;
     state.level = 1;
+    state.pulseCount = 0;
     state.vitality = 5;
     state.time = 0;
     state.spawnTimer = 0.4;
     state.blightTimer = 2.2;
     state.pulseCooldown = 0;
     state.shake = 0;
+    pauseBtn.textContent = "Pause";
 
     player.x = W / 2 - 120;
     player.y = H - 64;
@@ -174,9 +184,24 @@
 
   function updateHud() {
     scoreEl.textContent = String(state.score);
-    comboEl.textContent = `x${state.combo}`;
     levelEl.textContent = String(state.level);
+    pulseEl.textContent = String(state.pulseCount);
     vitalityEl.textContent = String(state.vitality);
+
+    const levelProgress = Math.min(100, Math.floor(((state.score % 180) / 180) * 100));
+    progressFillEl.style.width = `${levelProgress}%`;
+    progressTextEl.textContent = `${levelProgress}%`;
+
+    if (state.pulseCooldown > 0) {
+      solenoidStatusEl.textContent = "Cooling";
+      solenoidStatusEl.className = "stat-value status-pulse";
+    } else if (solenoid.attracting) {
+      solenoidStatusEl.textContent = "Attracting";
+      solenoidStatusEl.className = "stat-value status-attract";
+    } else {
+      solenoidStatusEl.textContent = "Idle";
+      solenoidStatusEl.className = "stat-value status-idle";
+    }
   }
 
   function spawnSpore() {
@@ -248,8 +273,10 @@
   }
 
   function triggerRepelPulse() {
-    if (!state.running || state.pulseCooldown > 0) return;
+    if (!state.running || state.paused || state.pulseCooldown > 0) return;
     state.pulseCooldown = 0.55;
+    state.pulseCount += 1;
+    updateHud();
 
     pulses.push({
       x: solenoid.x,
@@ -347,6 +374,18 @@
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+  pauseBtn.addEventListener("click", () => {
+    if (!state.running) return;
+    state.paused = !state.paused;
+    pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+  });
+
+  restartBtn.addEventListener("click", () => {
+    overlay.classList.add("hidden");
+    resetGame();
+    playTone(520, 0.14, "sine", 0.08);
+  });
+
   startBtn.addEventListener("click", () => {
     overlay.classList.add("hidden");
     resetGame();
@@ -354,6 +393,7 @@
   });
 
   function update(dt) {
+    if (state.paused) return;
     state.time += dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 20);
     if (state.pulseCooldown > 0) state.pulseCooldown = Math.max(0, state.pulseCooldown - dt);
@@ -416,6 +456,7 @@
     solenoid.y += (anchorY - solenoid.y) * Math.min(1, 14 * dt);
     solenoid.attracting = pointer.down;
     solenoid.coilAngle += dt * (solenoid.attracting ? 8 : 2);
+    updateHud();
 
     // Spawning
     state.spawnTimer -= dt;
