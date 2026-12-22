@@ -1,0 +1,740 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("scoreValue");
+  const comboEl = document.getElementById("comboValue");
+  const levelEl = document.getElementById("levelValue");
+  const vitalityEl = document.getElementById("vitalityValue");
+  const muteBtn = document.getElementById("muteBtn");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayDesc = document.getElementById("overlayDesc");
+  const startBtn = document.getElementById("startBtn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Web Audio API synthesizer for gentle botanical chimes
+  let audioCtx = null;
+  let isMuted = false;
+
+  function playTone(freq, duration = 0.12, type = "sine", gainVal = 0.08) {
+    if (isMuted) return;
+    try {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
+
+  muteBtn.addEventListener("click", () => {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "Sound: Off" : "Sound: On";
+  });
+
+  // Game state
+  const state = {
+    running: false,
+    score: 0,
+    combo: 1,
+    comboTimer: 0,
+    level: 1,
+    vitality: 5,
+    time: 0,
+    spawnTimer: 0,
+    blightTimer: 0,
+    pulseCooldown: 0,
+    shake: 0
+  };
+
+  // Central Glass Terrarium
+  const terrarium = {
+    x: W / 2,
+    y: H / 2 + 12,
+    radius: 56,
+    bloomGlow: 0
+  };
+
+  // Player-controlled Brass Solenoid
+  const solenoid = {
+    x: W / 2,
+    y: H / 2 + 130,
+    vx: 0,
+    vy: 0,
+    radius: 20,
+    attracting: false,
+    coilAngle: 0
+  };
+
+  const keys = new Set();
+  const pointer = {
+    x: solenoid.x,
+    y: solenoid.y,
+    active: false,
+    down: false
+  };
+
+  let spores = [];
+  let blights = [];
+  let particles = [];
+  let pulses = [];
+  let floatingTexts = [];
+
+  // Decorative conservatory fern fronds (precomputed)
+  const fronds = Array.from({ length: 10 }, (_, i) => ({
+    x: (i / 9) * W,
+    len: 70 + (i % 3) * 28,
+    phase: i * 0.8
+  }));
+
+  function resetGame() {
+    state.running = true;
+    state.score = 0;
+    state.combo = 1;
+    state.comboTimer = 0;
+    state.level = 1;
+    state.vitality = 5;
+    state.time = 0;
+    state.spawnTimer = 0.4;
+    state.blightTimer = 2.2;
+    state.pulseCooldown = 0;
+    state.shake = 0;
+
+    solenoid.x = W / 2;
+    solenoid.y = H / 2 + 130;
+    solenoid.vx = 0;
+    solenoid.vy = 0;
+    solenoid.attracting = false;
+
+    spores = [];
+    blights = [];
+    particles = [];
+    pulses = [];
+    floatingTexts = [];
+
+    for (let i = 0; i < 4; i++) {
+      spawnSpore();
+    }
+    updateHud();
+  }
+
+  function updateHud() {
+    scoreEl.textContent = String(state.score);
+    comboEl.textContent = `x${state.combo}`;
+    levelEl.textContent = String(state.level);
+    vitalityEl.textContent = String(state.vitality);
+  }
+
+  function spawnSpore() {
+    const edge = Math.floor(Math.random() * 4);
+    let x = 0;
+    let y = 0;
+    if (edge === 0) {
+      x = Math.random() * W;
+      y = -18;
+    } else if (edge === 1) {
+      x = W + 18;
+      y = Math.random() * H;
+    } else if (edge === 2) {
+      x = Math.random() * W;
+      y = H + 18;
+    } else {
+      x = -18;
+      y = Math.random() * H;
+    }
+
+    const angleToCenter = Math.atan2(terrarium.y - y, terrarium.x - x);
+    const speed = 38 + Math.random() * 28 + state.level * 4;
+    const isGolden = Math.random() < 0.22;
+
+    spores.push({
+      x,
+      y,
+      vx: Math.cos(angleToCenter + (Math.random() - 0.5) * 0.7) * speed,
+      vy: Math.sin(angleToCenter + (Math.random() - 0.5) * 0.7) * speed,
+      radius: isGolden ? 10 : 8,
+      golden: isGolden,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
+  function spawnBlight() {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.max(W, H) * 0.58;
+    const x = terrarium.x + Math.cos(angle) * dist;
+    const y = terrarium.y + Math.sin(angle) * dist;
+    const dir = Math.atan2(terrarium.y - y, terrarium.x - x);
+    const speed = 44 + state.level * 6 + Math.random() * 18;
+
+    blights.push({
+      x,
+      y,
+      vx: Math.cos(dir) * speed,
+      vy: Math.sin(dir) * speed,
+      radius: 12,
+      rot: Math.random() * Math.PI * 2
+    });
+  }
+
+  function emitParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        color,
+        size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function triggerRepelPulse() {
+    if (!state.running || state.pulseCooldown > 0) return;
+    state.pulseCooldown = 0.55;
+
+    pulses.push({
+      x: solenoid.x,
+      y: solenoid.y,
+      radius: 18,
+      maxRadius: 175,
+      alpha: 0.9
+    });
+
+    playTone(320, 0.16, "triangle", 0.09);
+
+    // Push blights away & clear nearby ones
+    for (let i = blights.length - 1; i >= 0; i--) {
+      const b = blights[i];
+      const dx = b.x - solenoid.x;
+      const dy = b.y - solenoid.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < 175) {
+        const force = (1 - dist / 175) * 320 + 120;
+        b.vx += (dx / dist) * force;
+        b.vy += (dy / dist) * force;
+        if (dist < 95) {
+          emitParticles(b.x, b.y, "#9d7bff", 10);
+          blights.splice(i, 1);
+          state.score += 5;
+          updateHud();
+        }
+      }
+    }
+
+    // Gently nudge spores outward
+    for (const s of spores) {
+      const dx = s.x - solenoid.x;
+      const dy = s.y - solenoid.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < 160) {
+        const force = (1 - dist / 160) * 160;
+        s.vx += (dx / dist) * force;
+        s.vy += (dy / dist) * force;
+      }
+    }
+  }
+
+  function endGame() {
+    state.running = false;
+    overlayTitle.textContent = "Conservatory Wilted";
+    overlayDesc.textContent = `You nurtured ${state.score} blooms across Tier ${state.level}. Ready to tend the glasshouse again?`;
+    startBtn.textContent = "Tend Again";
+    overlay.classList.remove("hidden");
+    playTone(170, 0.35, "sawtooth", 0.07);
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    keys.add(key);
+    if (key === " " && state.running) {
+      e.preventDefault();
+    }
+    if ((key === "e" || key === "shift") && state.running) {
+      triggerRepelPulse();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.key.toLowerCase());
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * W;
+    pointer.y = ((e.clientY - rect.top) / rect.height) * H;
+    pointer.active = true;
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (!state.running) return;
+    if (e.button === 0) {
+      pointer.down = true;
+    } else if (e.button === 2) {
+      triggerRepelPulse();
+    }
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 0) {
+      pointer.down = false;
+    }
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  startBtn.addEventListener("click", () => {
+    overlay.classList.add("hidden");
+    resetGame();
+    playTone(520, 0.14, "sine", 0.08);
+  });
+
+  function update(dt) {
+    state.time += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 20);
+    if (state.pulseCooldown > 0) state.pulseCooldown = Math.max(0, state.pulseCooldown - dt);
+    if (terrarium.bloomGlow > 0) terrarium.bloomGlow = Math.max(0, terrarium.bloomGlow - dt * 2);
+
+    if (!state.running) return;
+
+    // Combo decay
+    if (state.combo > 1) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) {
+        state.combo = 1;
+        updateHud();
+      }
+    }
+
+    // Solenoid movement (keyboard + optional pointer follow)
+    let moveX = 0;
+    let moveY = 0;
+    if (keys.has("w") || keys.has("arrowup")) moveY -= 1;
+    if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
+    if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
+    if (keys.has("d") || keys.has("arrowright")) moveX += 1;
+
+    if (moveX !== 0 || moveY !== 0) {
+      pointer.active = false;
+      const len = Math.hypot(moveX, moveY);
+      solenoid.vx = (moveX / len) * 320;
+      solenoid.vy = (moveY / len) * 320;
+    } else if (pointer.active) {
+      const dx = pointer.x - solenoid.x;
+      const dy = pointer.y - solenoid.y;
+      solenoid.vx = dx * 9;
+      solenoid.vy = dy * 9;
+    } else {
+      solenoid.vx *= 0.85;
+      solenoid.vy *= 0.85;
+    }
+
+    solenoid.x = Math.max(28, Math.min(W - 28, solenoid.x + solenoid.vx * dt));
+    solenoid.y = Math.max(28, Math.min(H - 28, solenoid.y + solenoid.vy * dt));
+    solenoid.attracting = pointer.down || keys.has(" ");
+    solenoid.coilAngle += dt * (solenoid.attracting ? 8 : 2);
+
+    // Spawning
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnSpore();
+      state.spawnTimer = Math.max(0.55, 1.5 - state.level * 0.09);
+    }
+
+    state.blightTimer -= dt;
+    if (state.blightTimer <= 0) {
+      spawnBlight();
+      state.blightTimer = Math.max(1.2, 3.2 - state.level * 0.2);
+    }
+
+    // Update spores
+    for (let i = spores.length - 1; i >= 0; i--) {
+      const s = spores[i];
+      s.phase += dt * 3;
+
+      if (solenoid.attracting) {
+        const dx = solenoid.x - s.x;
+        const dy = solenoid.y - s.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < 240) {
+          const pull = (1 - dist / 240) * 520 + 90;
+          s.vx += (dx / dist) * pull * dt;
+          s.vy += (dy / dist) * pull * dt;
+        }
+      }
+
+      // Gentle damping
+      s.vx *= 0.992;
+      s.vy *= 0.992;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+
+      // Check terrarium collection
+      const distT = Math.hypot(s.x - terrarium.x, s.y - terrarium.y);
+      if (distT < terrarium.radius + s.radius) {
+        const pts = (s.golden ? 25 : 10) * state.combo;
+        state.score += pts;
+        state.combo = Math.min(8, state.combo + 1);
+        state.comboTimer = 3.2;
+        state.level = 1 + Math.floor(state.score / 180);
+        terrarium.bloomGlow = 1;
+
+        emitParticles(s.x, s.y, s.golden ? "#f6d56f" : "#8be0b8", 12);
+        floatingTexts.push({
+          x: s.x,
+          y: s.y - 10,
+          text: `+${pts}`,
+          life: 0.9,
+          color: s.golden ? "#f6d56f" : "#8be0b8"
+        });
+        playTone(s.golden ? 740 : 580, 0.14, "sine", 0.08);
+        spores.splice(i, 1);
+        updateHud();
+        continue;
+      }
+
+      // Remove if far off-screen
+      if (s.x < -80 || s.x > W + 80 || s.y < -80 || s.y > H + 80) {
+        spores.splice(i, 1);
+      }
+    }
+
+    // Update blights
+    for (let i = blights.length - 1; i >= 0; i--) {
+      const b = blights[i];
+      b.rot += dt * 3.5;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      const distT = Math.hypot(b.x - terrarium.x, b.y - terrarium.y);
+      if (distT < terrarium.radius + b.radius) {
+        state.vitality -= 1;
+        state.combo = 1;
+        state.shake = 10;
+        emitParticles(b.x, b.y, "#e06c75", 16);
+        playTone(190, 0.22, "sawtooth", 0.09);
+        blights.splice(i, 1);
+        updateHud();
+
+        if (state.vitality <= 0) {
+          endGame();
+          return;
+        }
+        continue;
+      }
+
+      if (b.x < -120 || b.x > W + 120 || b.y < -120 || b.y > H + 120) {
+        blights.splice(i, 1);
+      }
+    }
+
+    // Update pulses
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i];
+      p.radius += dt * 420;
+      p.alpha = Math.max(0, 1 - p.radius / p.maxRadius);
+      if (p.radius >= p.maxRadius) pulses.splice(i, 1);
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.95;
+      pt.vy *= 0.95;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update floating texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= dt * 36;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  function drawConservatoryBackdrop() {
+    // Glasshouse gradient sky
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#122920");
+    grad.addColorStop(0.55, "#0d1f18");
+    grad.addColorStop(1, "#08140f");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Sunbeams through glass roof
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const beamX = 140 + i * 230;
+      const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 90, H);
+      beamGrad.addColorStop(0, "rgba(236, 208, 139, 0.08)");
+      beamGrad.addColorStop(1, "rgba(139, 224, 184, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(beamX - 40, 0);
+      ctx.lineTo(beamX + 60, 0);
+      ctx.lineTo(beamX + 180, H);
+      ctx.lineTo(beamX + 30, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Arched iron & glass conservatory ribs
+    ctx.save();
+    ctx.strokeStyle = "rgba(166, 194, 180, 0.14)";
+    ctx.lineWidth = 2;
+    const archCount = 6;
+    const archW = W / archCount;
+    for (let i = 0; i <= archCount; i++) {
+      const x = i * archW;
+      ctx.beginPath();
+      ctx.moveTo(x, 70);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+
+      if (i < archCount) {
+        ctx.beginPath();
+        ctx.arc(x + archW / 2, 70, archW / 2, Math.PI, 0);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Hanging fern silhouettes along top
+    ctx.save();
+    ctx.strokeStyle = "rgba(74, 148, 108, 0.35)";
+    ctx.lineWidth = 2;
+    for (const f of fronds) {
+      const sway = Math.sin(state.time * 1.4 + f.phase) * 8;
+      ctx.beginPath();
+      ctx.moveTo(f.x, 0);
+      ctx.quadraticCurveTo(f.x + sway, f.len * 0.5, f.x + sway * 1.5, f.len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawTerrarium() {
+    ctx.save();
+    const { x, y, radius, bloomGlow } = terrarium;
+
+    // Outer aura
+    const aura = ctx.createRadialGradient(x, y, radius * 0.3, x, y, radius * 1.8);
+    aura.addColorStop(0, `rgba(139, 224, 184, ${0.22 + bloomGlow * 0.25})`);
+    aura.addColorStop(1, "rgba(139, 224, 184, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glass dome
+    ctx.fillStyle = "rgba(170, 232, 205, 0.12)";
+    ctx.strokeStyle = "#c9a252";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner botanical sprout
+    ctx.strokeStyle = "#8be0b8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 26);
+    ctx.quadraticCurveTo(x - 4, y, x, y - 20);
+    ctx.stroke();
+
+    ctx.fillStyle = "#8be0b8";
+    ctx.beginPath();
+    ctx.ellipse(x - 12, y - 4, 12, 6, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(x + 12, y - 10, 12, 6, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Specular glass highlight
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 8, Math.PI * 1.15, Math.PI * 1.48);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSolenoid() {
+    ctx.save();
+    const { x, y, radius, attracting, coilAngle } = solenoid;
+
+    // Magnetic field rings when attracting
+    if (attracting) {
+      ctx.strokeStyle = "rgba(139, 224, 184, 0.25)";
+      ctx.lineWidth = 1.5;
+      for (let r = 45; r <= 165; r += 40) {
+        const pulse = (r + (state.time * 80) % 40);
+        ctx.beginPath();
+        ctx.arc(x, y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Brass solenoid body
+    ctx.translate(x, y);
+    ctx.rotate(coilAngle);
+
+    ctx.fillStyle = "#2b4538";
+    ctx.strokeStyle = "#ecd08b";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Copper coil windings
+    ctx.strokeStyle = attracting ? "#8be0b8" : "#c9a252";
+    ctx.lineWidth = 2;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 6 + i * 3, 0, Math.PI * 1.4);
+      ctx.stroke();
+    }
+
+    // Core glow
+    ctx.fillStyle = attracting ? "#8be0b8" : "#f6d56f";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawEntities() {
+    // Pulses
+    for (const p of pulses) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(139, 224, 184, ${p.alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Spores
+    for (const s of spores) {
+      ctx.save();
+      const glow = 0.7 + Math.sin(s.phase) * 0.3;
+      ctx.fillStyle = s.golden
+        ? `rgba(246, 213, 111, ${glow})`
+        : `rgba(139, 224, 184, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Blights
+    for (const b of blights) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      ctx.fillStyle = "#c94c5c";
+      ctx.strokeStyle = "#f2a0aa";
+      ctx.lineWidth = 1.5;
+
+      ctx.beginPath();
+      const spikes = 6;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? b.radius : b.radius * 0.5;
+        const a = (i * Math.PI) / spikes;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const pt of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating score texts
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.fillStyle = ft.color;
+      ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate(
+        (Math.random() - 0.5) * state.shake,
+        (Math.random() - 0.5) * state.shake
+      );
+    }
+
+    drawConservatoryBackdrop();
+    drawTerrarium();
+    drawEntities();
+    drawSolenoid();
+
+    ctx.restore();
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();

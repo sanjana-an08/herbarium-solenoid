@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Herbarium Solenoid</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="conservatory-frame">
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <span class="brass-crest" aria-hidden="true"></span>
+        <div>
+          <h1>Herbarium Solenoid</h1>
+          <p class="subtitle">Glass Conservatory</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">Blooms</span>
+          <span id="scoreValue" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Combo</span>
+          <span id="comboValue" class="stat-value">x1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Tier</span>
+          <span id="levelValue" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill vitality-pill">
+          <span class="stat-label">Vitality</span>
+          <span id="vitalityValue" class="stat-value">5</span>
+        </div>
+        <button id="muteBtn" class="brass-btn" type="button" title="Toggle Sound">Sound: On</button>
+      </div>
+    </header>
+
+    <section class="canvas-stage">
+      <canvas id="gameCanvas" width="960" height="580"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">Botanical Electromagnetic Arcade</p>
+          <h2 id="overlayTitle">Herbarium Solenoid</h2>
+          <p id="overlayDesc" class="overlay-desc">
+            Guide glowing pollen spores into the central Glass Terrarium using your brass solenoid coil.
+            Repel dark blight thorns before they wilt the conservatory.
+          </p>
+          <ul class="controls-list">
+            <li><strong>Move:</strong> Mouse or <kbd>WASD</kbd> / <kbd>Arrows</kbd></li>
+            <li><strong>Attract Field:</strong> Hold <kbd>Left Click</kbd> or <kbd>Space</kbd></li>
+            <li><strong>Repel Pulse:</strong> <kbd>Right Click</kbd> or <kbd>E</kbd> / <kbd>Shift</kbd></li>
+          </ul>
+          <button id="startBtn" class="primary-btn" type="button">Enter Conservatory</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
