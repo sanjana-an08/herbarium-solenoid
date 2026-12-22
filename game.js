@@ -135,6 +135,15 @@
   let switches = [];
   let pinLocks = [];
 
+  // Rhythmic pulse timing & sequence state
+  const rhythm = {
+    beatInterval: 1.2,
+    beatTimer: 0,
+    sequence: [0, 1, 2, 3],
+    step: 0,
+    gateUnlocked: false
+  };
+
   // Decorative conservatory fern fronds (precomputed)
   const fronds = Array.from({ length: 10 }, (_, i) => ({
     x: (i / 9) * W,
@@ -191,6 +200,10 @@
       { x: 250, y: H - 120, unlocked: false, anim: 0 },
       { x: W - 250, y: H - 120, unlocked: false, anim: 0 }
     ];
+
+    rhythm.beatTimer = 0;
+    rhythm.step = 0;
+    rhythm.gateUnlocked = false;
 
     for (let i = 0; i < 4; i++) {
       spawnSpore();
@@ -338,7 +351,7 @@
 
   function activateSwitch(sw) {
     if (sw.cooldown > 0) return false;
-    sw.cooldown = 1.1;
+    sw.cooldown = 0.6;
     sw.activeGlow = 1;
     state.pulseCount += 1;
 
@@ -350,8 +363,53 @@
       alpha: 0.95
     });
 
-    emitParticles(sw.x, sw.y, "#f6d56f", 12);
-    playTone(620, 0.16, "triangle", 0.09);
+    const swIndex = switches.indexOf(sw);
+    const expectedIndex = rhythm.sequence[rhythm.step];
+    const beatPhase = rhythm.beatTimer / rhythm.beatInterval;
+    const onBeat = beatPhase < 0.32 || beatPhase > 0.68;
+
+    if (swIndex === expectedIndex && onBeat) {
+      rhythm.step += 1;
+      state.score += 40;
+      state.level = 1 + Math.floor(state.score / 180);
+      emitParticles(sw.x, sw.y, "#8be0b8", 14);
+      floatingTexts.push({
+        x: sw.x,
+        y: sw.y - 22,
+        text: `ON BEAT! (${rhythm.step}/${rhythm.sequence.length})`,
+        life: 1.0,
+        color: "#8be0b8"
+      });
+      playTone(680 + rhythm.step * 60, 0.16, "triangle", 0.09);
+
+      if (rhythm.step >= rhythm.sequence.length) {
+        rhythm.gateUnlocked = true;
+        rhythm.step = 0;
+        state.score += 100;
+        for (const lock of pinLocks) lock.unlocked = true;
+        floatingTexts.push({
+          x: W / 2,
+          y: 110,
+          text: "GATE UNLOCKED! +100",
+          life: 1.6,
+          color: "#f6d56f"
+        });
+        playTone(880, 0.28, "sine", 0.1);
+      }
+    } else {
+      rhythm.step = 0;
+      const reason = swIndex !== expectedIndex ? "WRONG ORDER!" : "OFF BEAT!";
+      emitParticles(sw.x, sw.y, "#e06c75", 10);
+      floatingTexts.push({
+        x: sw.x,
+        y: sw.y - 22,
+        text: reason,
+        life: 1.0,
+        color: "#e06c75"
+      });
+      playTone(220, 0.18, "sawtooth", 0.07);
+    }
+
     updateHud();
     return true;
   }
@@ -607,6 +665,9 @@
         blights.splice(i, 1);
       }
     }
+
+    // Update rhythmic beat timer
+    rhythm.beatTimer = (rhythm.beatTimer + dt) % rhythm.beatInterval;
 
     // Update switches & pin-locks
     for (const sw of switches) {
@@ -1000,22 +1061,45 @@
   }
 
   function drawSwitchesAndLocks() {
+    const targetIdx = rhythm.sequence[rhythm.step];
+    const beatPhase = rhythm.beatTimer / rhythm.beatInterval;
+    const inWindow = beatPhase < 0.32 || beatPhase > 0.68;
+
     // Botanical solenoid switches (pressed-flora brass plates)
-    for (const sw of switches) {
+    switches.forEach((sw, idx) => {
       ctx.save();
       const ready = sw.cooldown <= 0;
+      const isTarget = idx === targetIdx && state.running;
+
+      // Rhythmic pulse indicator ring on the next switch in sequence
+      if (isTarget) {
+        const ringRadius = 18 + (1 - beatPhase) * 26;
+        ctx.strokeStyle = inWindow ? "#8be0b8" : "rgba(246, 213, 111, 0.7)";
+        ctx.lineWidth = inWindow ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       px(sw.x - 14, sw.y - 14, 28, 28, "#3a5a4a");
       px(sw.x - 12, sw.y - 12, 24, 24, ready ? "#c9a252" : "#6e5a30");
       px(sw.x - 8, sw.y - 8, 16, 16, "#163026");
       // Pressed-flora leaf icon inside
       px(sw.x - 4, sw.y - 6, 8, 12, sw.activeGlow > 0 ? "#f6d56f" : "#8be0b8");
+
+      // Sequence number badge
+      ctx.fillStyle = isTarget ? "#f6d56f" : "#a6c2b4";
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(idx + 1), sw.x, sw.y - 20);
+
       if (sw.activeGlow > 0) {
         ctx.strokeStyle = `rgba(246, 213, 111, ${sw.activeGlow})`;
         ctx.lineWidth = 2;
         ctx.strokeRect(sw.x - 16, sw.y - 16, 32, 32);
       }
       ctx.restore();
-    }
+    });
 
     // Pin-lock mechanisms
     for (const lock of pinLocks) {
