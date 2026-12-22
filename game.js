@@ -203,6 +203,24 @@
       contaminationZones = [
         { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 0 }
       ];
+    } else if (lvl === 3) {
+      // Level 3: Challenging greenhouse layout, 3 switches in sequence, 3 contamination zones, collapsing platforms
+      switches = [
+        { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: W - 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: W - 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 }
+      ];
+      pinLocks = [
+        { x: 200, y: 150, unlocked: false, anim: 0 },
+        { x: W - 200, y: 150, unlocked: false, anim: 0 },
+        { x: W - 250, y: H - 120, unlocked: false, anim: 0 }
+      ];
+      rhythm.sequence = [0, 1, 2];
+      contaminationZones = [
+        { baseX: 260, baseY: H - 86, x: 260, y: H - 86, radius: 42, rangeX: 90, speed: 0.95, phase: 0 },
+        { baseX: W - 260, baseY: 185, x: W - 260, y: 185, radius: 40, rangeX: 85, speed: 1.1, phase: 2.1 },
+        { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 115, speed: 0.85, phase: 4.2 }
+      ];
     } else {
       switches = [
         { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
