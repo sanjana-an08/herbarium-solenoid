@@ -498,9 +498,18 @@
     return true;
   }
 
+  // Collision helpers
+  function circleIntersectsRect(cx, cy, cr, rx, ry, rw, rh) {
+    const closestX = Math.max(rx, Math.min(cx, rx + rw));
+    const closestY = Math.max(ry, Math.min(cy, ry + rh));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy <= cr * cr;
+  }
+
   function tryActivateNearbySwitch(cx, cy, maxDist) {
     for (const sw of switches) {
-      if (Math.hypot(sw.x - cx, sw.y - cy) <= maxDist) {
+      if (sw.cooldown <= 0 && Math.hypot(sw.x - cx, sw.y - cy) <= maxDist) {
         if (activateSwitch(sw)) return true;
       }
     }
@@ -531,9 +540,7 @@
     if (key === "e" && state.running && !state.paused) {
       const pxCenter = player.x + player.w / 2;
       const pyCenter = player.y + player.h / 2;
-      if (!tryActivateNearbySwitch(pxCenter, pyCenter, 72)) {
-        triggerRepelPulse();
-      }
+      tryActivateNearbySwitch(pxCenter, pyCenter, 56);
     } else if (key === "shift" && state.running && !state.paused) {
       triggerRepelPulse();
     }
@@ -663,12 +670,27 @@
     // Apply gravity
     player.vy += player.gravity * dt;
 
-    // Horizontal step & bounds
+    // Horizontal step & solid bounds
     player.x += player.vx * dt;
     player.x = Math.max(12, Math.min(W - player.w - 12, player.x));
 
-    // Vertical step & platform collision detection
+    // Prevent passing through locked exit gate horizontally
+    if (!exitGate.open) {
+      if (
+        player.x + player.w > exitGate.x &&
+        player.x < exitGate.x + exitGate.w &&
+        player.y + player.h > exitGate.y &&
+        player.y < exitGate.y + exitGate.h
+      ) {
+        if (player.vx > 0) player.x = exitGate.x - player.w;
+        else if (player.vx < 0) player.x = exitGate.x + exitGate.w;
+        player.vx = 0;
+      }
+    }
+
+    // Vertical step & solid platform collision detection
     const prevBottom = player.y + player.h;
+    const prevTop = player.y;
     player.y += player.vy * dt;
     player.grounded = false;
 
@@ -678,9 +700,9 @@
       if (plat.moving) {
         plat.x = plat.baseX + Math.sin(state.time * plat.speed + plat.phase) * plat.rangeX;
       }
-      const withinX = player.x + player.w > plat.x + 4 && player.x < plat.x + plat.w - 4;
+      const withinX = player.x + player.w > plat.x + 2 && player.x < plat.x + plat.w - 2;
       const newBottom = player.y + player.h;
-      if (withinX && player.vy >= 0 && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+      if (withinX && player.vy >= 0 && prevBottom <= plat.y + 8 && newBottom >= plat.y) {
         player.y = plat.y - player.h;
         player.vy = 0;
         player.grounded = true;
@@ -688,6 +710,9 @@
           plat.triggered = true;
         }
         break;
+      } else if (!plat.isFloor && withinX && player.vy < 0 && prevTop >= plat.y + plat.h - 8 && player.y <= plat.y + plat.h) {
+        player.y = plat.y + plat.h;
+        player.vy = 0;
       }
     }
 
@@ -849,7 +874,10 @@
       cz.x = cz.baseX + Math.sin(state.time * cz.speed + cz.phase) * cz.rangeX;
       cz.y = cz.baseY + Math.cos(state.time * cz.speed * 0.7 + cz.phase) * 12;
 
-      if (player.hurtTimer <= 0 && Math.hypot(playerCx - cz.x, playerCy - cz.y) < cz.radius + 10) {
+      if (
+        player.hurtTimer <= 0 &&
+        circleIntersectsRect(cz.x, cz.y, cz.radius - 4, player.x, player.y, player.w, player.h)
+      ) {
         player.hurtTimer = 1.25;
         state.vitality = Math.max(0, state.vitality - 1);
         state.shake = 8;
