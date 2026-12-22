@@ -107,7 +107,8 @@
     gravity: 1350,
     grounded: false,
     facing: 1,
-    walkCycle: 0
+    walkCycle: 0,
+    hurtTimer: 0
   };
 
   // Player-controlled Brass Solenoid (held/guided near player)
@@ -136,6 +137,7 @@
   let floatingTexts = [];
   let switches = [];
   let pinLocks = [];
+  let contaminationZones = [];
 
   // Rhythmic pulse timing & sequence state
   const rhythm = {
@@ -176,6 +178,7 @@
     player.grounded = false;
     player.facing = 1;
     player.walkCycle = 0;
+    player.hurtTimer = 0;
 
     solenoid.x = player.x + 28;
     solenoid.y = player.y - 10;
@@ -206,6 +209,12 @@
     rhythm.beatTimer = 0;
     rhythm.step = 0;
     rhythm.gateUnlocked = false;
+
+    contaminationZones = [
+      { baseX: 260, baseY: H - 86, x: 260, y: H - 86, radius: 42, rangeX: 90, speed: 0.9, phase: 0 },
+      { baseX: W - 260, baseY: 185, x: W - 260, y: 185, radius: 40, rangeX: 85, speed: 1.05, phase: 2.1 },
+      { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 4.2 }
+    ];
 
     for (const plat of platforms) {
       if (plat.unstable) {
@@ -695,6 +704,37 @@
     // Update rhythmic beat timer
     rhythm.beatTimer = (rhythm.beatTimer + dt) % rhythm.beatInterval;
 
+    // Update moving spore-drift contamination zones (predictable sine-wave patrol)
+    if (player.hurtTimer > 0) player.hurtTimer = Math.max(0, player.hurtTimer - dt);
+    const playerCx = player.x + player.w / 2;
+    const playerCy = player.y + player.h / 2;
+
+    for (const cz of contaminationZones) {
+      cz.x = cz.baseX + Math.sin(state.time * cz.speed + cz.phase) * cz.rangeX;
+      cz.y = cz.baseY + Math.cos(state.time * cz.speed * 0.7 + cz.phase) * 12;
+
+      if (player.hurtTimer <= 0 && Math.hypot(playerCx - cz.x, playerCy - cz.y) < cz.radius + 10) {
+        player.hurtTimer = 1.25;
+        state.vitality = Math.max(0, state.vitality - 1);
+        state.shake = 8;
+        emitParticles(playerCx, playerCy, "#9d7bff", 14);
+        floatingTexts.push({
+          x: playerCx,
+          y: player.y - 12,
+          text: "CONTAMINATED! -1",
+          life: 1.0,
+          color: "#c792ea"
+        });
+        playTone(180, 0.22, "sawtooth", 0.08);
+        updateHud();
+
+        if (state.vitality <= 0) {
+          endGame();
+          return;
+        }
+      }
+    }
+
     // Update switches & pin-locks
     for (const sw of switches) {
       if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
@@ -1158,6 +1198,30 @@
     }
   }
 
+  function drawContaminationZones() {
+    for (const cz of contaminationZones) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(cz.x, cz.y, 6, cz.x, cz.y, cz.radius);
+      grad.addColorStop(0, "rgba(157, 123, 255, 0.34)");
+      grad.addColorStop(0.6, "rgba(72, 199, 116, 0.22)");
+      grad.addColorStop(1, "rgba(72, 199, 116, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cz.x, cz.y, cz.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Floating green and purple spores inside the zone
+      for (let i = 0; i < 6; i++) {
+        const a = state.time * 1.8 + (i * Math.PI) / 3 + cz.phase;
+        const r = cz.radius * 0.55 + Math.sin(state.time * 2.5 + i) * 6;
+        const sx = cz.x + Math.cos(a) * r;
+        const sy = cz.y + Math.sin(a) * r;
+        px(sx - 3, sy - 3, 6, 6, i % 2 === 0 ? "#48c774" : "#9d7bff");
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -1169,6 +1233,7 @@
 
     drawConservatoryBackdrop();
     drawSwitchesAndLocks();
+    drawContaminationZones();
     drawTerrarium();
     drawEntities();
     drawPlayer();
