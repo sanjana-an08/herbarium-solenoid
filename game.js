@@ -55,9 +55,34 @@
     }
   }
 
+  // Ambient conservatory background music (procedural pentatonic chimes)
+  let musicTimer = null;
+  const musicNotes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+  let musicStep = 0;
+
+  function startMusic() {
+    if (musicTimer || isMuted) return;
+    musicTimer = setInterval(() => {
+      if (!isMuted && state.running && !state.paused) {
+        const freq = musicNotes[musicStep % musicNotes.length];
+        playTone(freq, 0.45, "sine", 0.025);
+        musicStep += 1;
+      }
+    }, 650);
+  }
+
+  function stopMusic() {
+    if (musicTimer) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
+
   muteBtn.addEventListener("click", () => {
     isMuted = !isMuted;
     muteBtn.textContent = isMuted ? "Sound: Off" : "Sound: On";
+    if (isMuted) stopMusic();
+    else if (state.running) startMusic();
   });
 
   // Game state
@@ -638,6 +663,7 @@
   startBtn.addEventListener("click", () => {
     overlay.classList.add("hidden");
     resetGame(selectedLevel);
+    startMusic();
     playTone(520, 0.14, "sine", 0.08);
   });
 
