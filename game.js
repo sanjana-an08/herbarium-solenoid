@@ -132,6 +132,8 @@
   let particles = [];
   let pulses = [];
   let floatingTexts = [];
+  let switches = [];
+  let pinLocks = [];
 
   // Decorative conservatory fern fronds (precomputed)
   const fronds = Array.from({ length: 10 }, (_, i) => ({
@@ -175,6 +177,20 @@
     particles = [];
     pulses = [];
     floatingTexts = [];
+
+    switches = [
+      { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+      { x: W - 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+      { x: 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 },
+      { x: W - 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 }
+    ];
+
+    pinLocks = [
+      { x: 200, y: 150, unlocked: false, anim: 0 },
+      { x: W - 200, y: 150, unlocked: false, anim: 0 },
+      { x: 250, y: H - 120, unlocked: false, anim: 0 },
+      { x: W - 250, y: H - 120, unlocked: false, anim: 0 }
+    ];
 
     for (let i = 0; i < 4; i++) {
       spawnSpore();
@@ -320,6 +336,35 @@
     }
   }
 
+  function activateSwitch(sw) {
+    if (sw.cooldown > 0) return false;
+    sw.cooldown = 1.1;
+    sw.activeGlow = 1;
+    state.pulseCount += 1;
+
+    pulses.push({
+      x: sw.x,
+      y: sw.y,
+      radius: 14,
+      maxRadius: 190,
+      alpha: 0.95
+    });
+
+    emitParticles(sw.x, sw.y, "#f6d56f", 12);
+    playTone(620, 0.16, "triangle", 0.09);
+    updateHud();
+    return true;
+  }
+
+  function tryActivateNearbySwitch(cx, cy, maxDist) {
+    for (const sw of switches) {
+      if (Math.hypot(sw.x - cx, sw.y - cy) <= maxDist) {
+        if (activateSwitch(sw)) return true;
+      }
+    }
+    return false;
+  }
+
   function endGame() {
     state.running = false;
     overlayTitle.textContent = "Conservatory Wilted";
@@ -341,7 +386,13 @@
         playTone(420, 0.09, "sine", 0.06);
       }
     }
-    if ((key === "e" || key === "shift") && state.running) {
+    if (key === "e" && state.running && !state.paused) {
+      const pxCenter = player.x + player.w / 2;
+      const pyCenter = player.y + player.h / 2;
+      if (!tryActivateNearbySwitch(pxCenter, pyCenter, 72)) {
+        triggerRepelPulse();
+      }
+    } else if (key === "shift" && state.running && !state.paused) {
       triggerRepelPulse();
     }
   });
@@ -358,9 +409,14 @@
   });
 
   canvas.addEventListener("mousedown", (e) => {
-    if (!state.running) return;
+    if (!state.running || state.paused) return;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = ((e.clientX - rect.left) / rect.width) * W;
+    const clickY = ((e.clientY - rect.top) / rect.height) * H;
     if (e.button === 0) {
-      pointer.down = true;
+      if (!tryActivateNearbySwitch(clickX, clickY, 34)) {
+        pointer.down = true;
+      }
     } else if (e.button === 2) {
       triggerRepelPulse();
     }
@@ -552,11 +608,42 @@
       }
     }
 
-    // Update pulses
+    // Update switches & pin-locks
+    for (const sw of switches) {
+      if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
+      if (sw.activeGlow > 0) sw.activeGlow = Math.max(0, sw.activeGlow - dt * 1.6);
+    }
+
+    for (const lock of pinLocks) {
+      if (lock.unlocked && lock.anim < 1) {
+        lock.anim = Math.min(1, lock.anim + dt * 4);
+      }
+    }
+
+    // Update pulses & check pin-lock activation
     for (let i = pulses.length - 1; i >= 0; i--) {
       const p = pulses[i];
       p.radius += dt * 420;
       p.alpha = Math.max(0, 1 - p.radius / p.maxRadius);
+
+      for (const lock of pinLocks) {
+        if (!lock.unlocked && Math.hypot(lock.x - p.x, lock.y - p.y) <= p.radius + 12) {
+          lock.unlocked = true;
+          state.score += 30;
+          state.level = 1 + Math.floor(state.score / 180);
+          emitParticles(lock.x, lock.y, "#f6d56f", 14);
+          floatingTexts.push({
+            x: lock.x,
+            y: lock.y - 14,
+            text: "PIN UNLOCKED +30",
+            life: 1.0,
+            color: "#f6d56f"
+          });
+          playTone(840, 0.18, "sine", 0.09);
+          updateHud();
+        }
+      }
+
       if (p.radius >= p.maxRadius) pulses.splice(i, 1);
     }
 
@@ -912,6 +999,37 @@
     ctx.restore();
   }
 
+  function drawSwitchesAndLocks() {
+    // Botanical solenoid switches (pressed-flora brass plates)
+    for (const sw of switches) {
+      ctx.save();
+      const ready = sw.cooldown <= 0;
+      px(sw.x - 14, sw.y - 14, 28, 28, "#3a5a4a");
+      px(sw.x - 12, sw.y - 12, 24, 24, ready ? "#c9a252" : "#6e5a30");
+      px(sw.x - 8, sw.y - 8, 16, 16, "#163026");
+      // Pressed-flora leaf icon inside
+      px(sw.x - 4, sw.y - 6, 8, 12, sw.activeGlow > 0 ? "#f6d56f" : "#8be0b8");
+      if (sw.activeGlow > 0) {
+        ctx.strokeStyle = `rgba(246, 213, 111, ${sw.activeGlow})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sw.x - 16, sw.y - 16, 32, 32);
+      }
+      ctx.restore();
+    }
+
+    // Pin-lock mechanisms
+    for (const lock of pinLocks) {
+      ctx.save();
+      const pinOffset = lock.anim * 8;
+      // Brass lock housing
+      px(lock.x - 12, lock.y - 10, 24, 20, lock.unlocked ? "#48c774" : "#7d5f26");
+      px(lock.x - 8, lock.y - 6, 16, 12, "#1c2b24");
+      // Sliding pin
+      px(lock.x - 4, lock.y - 16 - pinOffset, 8, 10, lock.unlocked ? "#8be0b8" : "#ecd08b");
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -922,6 +1040,7 @@
     }
 
     drawConservatoryBackdrop();
+    drawSwitchesAndLocks();
     drawTerrarium();
     drawEntities();
     drawPlayer();
