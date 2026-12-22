@@ -3,6 +3,7 @@
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
 
   const scoreEl = document.getElementById("scoreValue");
   const comboEl = document.getElementById("comboValue");
@@ -481,66 +482,144 @@
     }
   }
 
+  // Pixel-art helper (snaps to 4px pixel grid for crisp retro look)
+  const P = 4;
+  function px(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(
+      Math.round(x / P) * P,
+      Math.round(y / P) * P,
+      Math.round(w / P) * P,
+      Math.round(h / P) * P
+    );
+  }
+
+  function drawPixelPot(x, y, flowerColor, centerColor) {
+    // Terracotta pot
+    px(x - 12, y - 16, 24, 16, "#b85d3b");
+    px(x - 16, y - 20, 32, 6, "#d4734a");
+    px(x - 12, y - 14, 6, 12, "#8f4226");
+    // Leaves
+    px(x - 16, y - 32, 12, 12, "#2e8b57");
+    px(x + 4, y - 32, 12, 12, "#3cb371");
+    px(x - 6, y - 38, 12, 18, "#226b43");
+    // Flower head
+    px(x - 10, y - 48, 20, 14, flowerColor);
+    px(x - 6, y - 52, 12, 6, flowerColor);
+    px(x - 4, y - 44, 8, 6, centerColor);
+  }
+
+  function drawHangingBasket(x, y, sway) {
+    const bx = x + sway;
+    // Brass chain
+    px(bx - 2, 0, 4, y - 16, "#c9a252");
+    // Basket
+    px(bx - 16, y - 16, 32, 12, "#9c5633");
+    px(bx - 12, y - 4, 24, 6, "#783f22");
+    // Cascading pixel vines
+    const vineColors = ["#2e8b57", "#48c774", "#7be495"];
+    for (let i = -2; i <= 2; i++) {
+      const vx = bx + i * 8;
+      const vLen = 28 + ((Math.abs(i) * 13) % 24);
+      px(vx - 2, y - 12, 6, vLen, vineColors[Math.abs(i) % vineColors.length]);
+      px(vx - 4, y + vLen - 16, 10, 6, "#7be495");
+    }
+  }
+
+  function drawWoodenPlatform(x, y, w) {
+    // Main cedar plank
+    px(x, y, w, 16, "#7a4b2a");
+    px(x, y, w, 4, "#9e663b");
+    px(x, y + 12, w, 4, "#543119");
+    // Plank seams
+    for (let sx = x + 48; sx < x + w - 16; sx += 56) {
+      px(sx, y + 4, 4, 8, "#543119");
+    }
+    // Iron brackets
+    px(x + 12, y + 16, 8, 16, "#364f44");
+    px(x + w - 20, y + 16, 8, 16, "#364f44");
+    // Mossy accents
+    px(x + 16, y - 4, 20, 4, "#48c774");
+    px(x + w - 44, y - 4, 16, 4, "#2e8b57");
+  }
+
   function drawConservatoryBackdrop() {
-    // Glasshouse gradient sky
+    // Warm sunlit greenhouse sky
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "#122920");
-    grad.addColorStop(0.55, "#0d1f18");
-    grad.addColorStop(1, "#08140f");
+    grad.addColorStop(0, "#1c4d3e");
+    grad.addColorStop(0.45, "#153a30");
+    grad.addColorStop(1, "#0d241d");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
+
+    // Distant greenhouse foliage silhouettes (pixel blocks)
+    for (let x = 0; x < W; x += 32) {
+      const h = 80 + ((x * 7) % 64);
+      px(x, H - h - 40, 32, h, "#113328");
+      px(x + 4, H - h - 52, 24, 16, "#184738");
+    }
 
     // Sunbeams through glass roof
     ctx.save();
     for (let i = 0; i < 4; i++) {
-      const beamX = 140 + i * 230;
-      const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 90, H);
-      beamGrad.addColorStop(0, "rgba(236, 208, 139, 0.08)");
+      const beamX = 120 + i * 240;
+      const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 100, H);
+      beamGrad.addColorStop(0, "rgba(255, 232, 163, 0.12)");
       beamGrad.addColorStop(1, "rgba(139, 224, 184, 0)");
       ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.moveTo(beamX - 40, 0);
-      ctx.lineTo(beamX + 60, 0);
-      ctx.lineTo(beamX + 180, H);
-      ctx.lineTo(beamX + 30, H);
+      ctx.moveTo(beamX - 36, 0);
+      ctx.lineTo(beamX + 64, 0);
+      ctx.lineTo(beamX + 184, H);
+      ctx.lineTo(beamX + 36, H);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    // Arched iron & glass conservatory ribs
-    ctx.save();
-    ctx.strokeStyle = "rgba(166, 194, 180, 0.14)";
-    ctx.lineWidth = 2;
+    // Glass wall mullions & arched frames
     const archCount = 6;
     const archW = W / archCount;
     for (let i = 0; i <= archCount; i++) {
       const x = i * archW;
-      ctx.beginPath();
-      ctx.moveTo(x, 70);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-
-      if (i < archCount) {
-        ctx.beginPath();
-        ctx.arc(x + archW / 2, 70, archW / 2, Math.PI, 0);
-        ctx.stroke();
-      }
+      px(x - 4, 68, 8, H - 68, "#29473b");
+      px(x - 2, 68, 4, H - 68, "#477361");
     }
-    ctx.restore();
+    // Horizontal glass transoms
+    px(0, 68, W, 8, "#29473b");
+    px(0, 210, W, 6, "rgba(71, 115, 97, 0.45)");
+    px(0, 380, W, 6, "rgba(71, 115, 97, 0.45)");
 
-    // Hanging fern silhouettes along top
-    ctx.save();
-    ctx.strokeStyle = "rgba(74, 148, 108, 0.35)";
-    ctx.lineWidth = 2;
-    for (const f of fronds) {
-      const sway = Math.sin(state.time * 1.4 + f.phase) * 8;
-      ctx.beginPath();
-      ctx.moveTo(f.x, 0);
-      ctx.quadraticCurveTo(f.x + sway, f.len * 0.5, f.x + sway * 1.5, f.len);
-      ctx.stroke();
+    // Glass pane diagonal sheen
+    for (let i = 0; i < archCount; i++) {
+      const gx = i * archW + 24;
+      px(gx, 96, 16, 4, "rgba(220, 250, 238, 0.18)");
+      px(gx + 8, 100, 16, 4, "rgba(220, 250, 238, 0.12)");
     }
-    ctx.restore();
+
+    // Hanging plants from rafters
+    const basketPositions = [110, 270, 480, 690, 850];
+    basketPositions.forEach((bx, idx) => {
+      const sway = Math.sin(state.time * 1.3 + idx * 1.1) * 6;
+      drawHangingBasket(bx, 76 + (idx % 2) * 18, sway);
+    });
+
+    // Wooden conservatory platforms
+    drawWoodenPlatform(28, 224, 180);
+    drawWoodenPlatform(W - 208, 224, 180);
+    drawWoodenPlatform(24, H - 56, 260);
+    drawWoodenPlatform(W - 284, H - 56, 260);
+
+    // Colourful potted flowers on platforms
+    drawPixelPot(76, 224, "#ff7b89", "#ffe066");   // Coral rose
+    drawPixelPot(152, 224, "#c792ea", "#fff3b0");  // Lavender
+    drawPixelPot(W - 152, 224, "#ffb347", "#fff3b0"); // Marigold
+    drawPixelPot(W - 76, 224, "#ff7b89", "#ffe066");  // Coral rose
+
+    drawPixelPot(80, H - 56, "#f6d56f", "#ff8c42");   // Sunburst
+    drawPixelPot(196, H - 56, "#c792ea", "#ffe066");  // Lavender
+    drawPixelPot(W - 196, H - 56, "#ff7b89", "#ffe066"); // Coral
+    drawPixelPot(W - 80, H - 56, "#7be495", "#f6d56f");  // Mint fern-bloom
   }
 
   function drawTerrarium() {
