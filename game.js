@@ -155,6 +155,63 @@
     phase: i * 0.8
   }));
 
+  const exitGate = {
+    x: W - 84,
+    y: H - 96,
+    w: 36,
+    h: 80,
+    open: false
+  };
+
+  function setupLevel(lvl) {
+    state.level = lvl;
+    rhythm.beatTimer = 0;
+    rhythm.step = 0;
+    rhythm.gateUnlocked = false;
+    exitGate.open = false;
+
+    player.x = 64;
+    player.y = H - 64;
+    player.vx = 0;
+    player.vy = 0;
+
+    for (const plat of platforms) {
+      if (plat.unstable) {
+        plat.triggered = false;
+        plat.timer = 2.0;
+        plat.collapsed = lvl === 1; // Safe room in Level 1 tutorial
+      }
+    }
+
+    if (lvl === 1) {
+      // Beginner Tutorial: 1 switch, 1 pin-lock gate, no contamination
+      switches = [{ x: 220, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 }];
+      pinLocks = [{ x: W - 180, y: H - 96, unlocked: false, anim: 0 }];
+      rhythm.sequence = [0];
+      contaminationZones = [];
+    } else {
+      switches = [
+        { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: W - 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 },
+        { x: W - 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 }
+      ];
+      pinLocks = [
+        { x: 200, y: 150, unlocked: false, anim: 0 },
+        { x: W - 200, y: 150, unlocked: false, anim: 0 },
+        { x: 250, y: H - 120, unlocked: false, anim: 0 },
+        { x: W - 250, y: H - 120, unlocked: false, anim: 0 }
+      ];
+      rhythm.sequence = [0, 1, 2, 3];
+      contaminationZones = [
+        { baseX: 260, baseY: H - 86, x: 260, y: H - 86, radius: 42, rangeX: 90, speed: 0.9, phase: 0 },
+        { baseX: W - 260, baseY: 185, x: W - 260, y: 185, radius: 40, rangeX: 85, speed: 1.05, phase: 2.1 },
+        { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 4.2 }
+      ];
+    }
+    updateHud();
+  }
+
   function resetGame() {
     state.running = true;
     state.paused = false;
@@ -192,37 +249,7 @@
     pulses = [];
     floatingTexts = [];
 
-    switches = [
-      { x: 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
-      { x: W - 118, y: 212, radius: 16, cooldown: 0, activeGlow: 0 },
-      { x: 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 },
-      { x: W - 154, y: H - 68, radius: 16, cooldown: 0, activeGlow: 0 }
-    ];
-
-    pinLocks = [
-      { x: 200, y: 150, unlocked: false, anim: 0 },
-      { x: W - 200, y: 150, unlocked: false, anim: 0 },
-      { x: 250, y: H - 120, unlocked: false, anim: 0 },
-      { x: W - 250, y: H - 120, unlocked: false, anim: 0 }
-    ];
-
-    rhythm.beatTimer = 0;
-    rhythm.step = 0;
-    rhythm.gateUnlocked = false;
-
-    contaminationZones = [
-      { baseX: 260, baseY: H - 86, x: 260, y: H - 86, radius: 42, rangeX: 90, speed: 0.9, phase: 0 },
-      { baseX: W - 260, baseY: 185, x: W - 260, y: 185, radius: 40, rangeX: 85, speed: 1.05, phase: 2.1 },
-      { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 4.2 }
-    ];
-
-    for (const plat of platforms) {
-      if (plat.unstable) {
-        plat.triggered = false;
-        plat.timer = 2.0;
-        plat.collapsed = false;
-      }
-    }
+    setupLevel(1);
 
     for (let i = 0; i < 4; i++) {
       spawnSpore();
@@ -403,6 +430,7 @@
 
       if (rhythm.step >= rhythm.sequence.length) {
         rhythm.gateUnlocked = true;
+        exitGate.open = true;
         rhythm.step = 0;
         state.score += 100;
         for (const lock of pinLocks) lock.unlocked = true;
@@ -699,6 +727,26 @@
       if (b.x < -120 || b.x > W + 120 || b.y < -120 || b.y > H + 120) {
         blights.splice(i, 1);
       }
+    }
+
+    // Check exit gate transition
+    if (
+      exitGate.open &&
+      player.x + player.w > exitGate.x &&
+      player.x < exitGate.x + exitGate.w &&
+      player.y + player.h > exitGate.y &&
+      player.y < exitGate.y + exitGate.h
+    ) {
+      floatingTexts.push({
+        x: W / 2,
+        y: 120,
+        text: `LEVEL ${state.level + 1} ENTERED!`,
+        life: 1.5,
+        color: "#8be0b8"
+      });
+      playTone(960, 0.22, "sine", 0.09);
+      setupLevel(state.level + 1);
+      return;
     }
 
     // Update rhythmic beat timer
@@ -1194,6 +1242,36 @@
       px(lock.x - 8, lock.y - 6, 16, 12, "#1c2b24");
       // Sliding pin
       px(lock.x - 4, lock.y - 16 - pinOffset, 8, 10, lock.unlocked ? "#8be0b8" : "#ecd08b");
+      ctx.restore();
+    }
+
+    // Conservatory Exit Gate
+    ctx.save();
+    px(exitGate.x, exitGate.y, exitGate.w, exitGate.h, exitGate.open ? "#2e6f56" : "#3b2d22");
+    px(exitGate.x + 4, exitGate.y + 4, exitGate.w - 8, exitGate.h - 4, exitGate.open ? "#8be0b8" : "#1c1510");
+    ctx.fillStyle = exitGate.open ? "#f6d56f" : "#a6c2b4";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(exitGate.open ? "EXIT OPEN" : "LOCKED", exitGate.x + exitGate.w / 2, exitGate.y - 8);
+    ctx.restore();
+
+    // Level 1 Beginner Tutorial prompts
+    if (state.level === 1 && state.running) {
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 25, 20, 0.78)";
+      ctx.fillRect(W / 2 - 230, 88, 460, 44);
+      ctx.strokeStyle = "#c9a252";
+      ctx.strokeRect(W / 2 - 230, 88, 460, 44);
+      ctx.fillStyle = "#eef6f0";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        exitGate.open
+          ? "Gate unlocked! Walk to the glowing EXIT on the right."
+          : "Move: A/D or Arrows  |  Jump: SPACE  |  Activate Switch: E or Click",
+        W / 2,
+        115
+      );
       ctx.restore();
     }
   }
