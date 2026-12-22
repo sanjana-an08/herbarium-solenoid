@@ -62,6 +62,7 @@
   const state = {
     running: false,
     paused: false,
+    victory: false,
     score: 0,
     combo: 1,
     comboTimer: 0,
@@ -167,7 +168,7 @@
   function setupLevel(lvl) {
     state.level = lvl;
     rhythm.beatTimer = 0;
-    rhythm.beatInterval = lvl >= 4 ? 0.85 : 1.2;
+    rhythm.beatInterval = lvl >= 5 ? 0.78 : lvl >= 4 ? 0.85 : 1.2;
     rhythm.step = 0;
     rhythm.gateUnlocked = false;
     exitGate.open = false;
@@ -250,6 +251,7 @@
   function resetGame() {
     state.running = true;
     state.paused = false;
+    state.victory = false;
     state.score = 0;
     state.combo = 1;
     state.comboTimer = 0;
@@ -571,6 +573,24 @@
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   pauseBtn.addEventListener("click", () => {
+    if (state.victory) {
+      if (Math.random() < 0.35) {
+        emitParticles(
+          Math.random() * W,
+          H * 0.25 + Math.random() * 120,
+          Math.random() < 0.5 ? "#f6d56f" : "#8be0b8",
+          2
+        );
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+      return;
+    }
     if (!state.running) return;
     state.paused = !state.paused;
     pauseBtn.textContent = state.paused ? "Resume" : "Pause";
@@ -595,6 +615,24 @@
     if (state.pulseCooldown > 0) state.pulseCooldown = Math.max(0, state.pulseCooldown - dt);
     if (terrarium.bloomGlow > 0) terrarium.bloomGlow = Math.max(0, terrarium.bloomGlow - dt * 2);
 
+    if (state.victory) {
+      if (Math.random() < 0.35) {
+        emitParticles(
+          Math.random() * W,
+          H * 0.25 + Math.random() * 120,
+          Math.random() < 0.5 ? "#f6d56f" : "#8be0b8",
+          2
+        );
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+      return;
+    }
     if (!state.running) return;
 
     // Combo decay
@@ -776,6 +814,17 @@
       player.y + player.h > exitGate.y &&
       player.y < exitGate.y + exitGate.h
     ) {
+      if (state.level >= 5) {
+        state.victory = true;
+        state.running = false;
+        overlayTitle.textContent = "Conservatory Restored!";
+        overlayDesc.textContent = `You mastered all 5 tiers and nurtured ${state.score} blooms across the Glass Conservatory!`;
+        startBtn.textContent = "Play Again";
+        overlay.classList.remove("hidden");
+        emitParticles(W / 2, H / 2, "#f6d56f", 36);
+        playTone(880, 0.35, "sine", 0.1);
+        return;
+      }
       floatingTexts.push({
         x: W / 2,
         y: 120,
