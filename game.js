@@ -91,6 +91,7 @@
     { x: W - 284, y: H - 56, w: 260, h: 16 },
     { x: 280, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
     { x: W - 376, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
+    { x: 380, y: 170, w: 110, h: 16, moving: true, baseX: 380, rangeX: 90, speed: 1.2, phase: 0, activeFromLevel: 4 },
     { x: 0, y: H - 16, w: W, h: 16, isFloor: true }
   ];
 
@@ -166,6 +167,7 @@
   function setupLevel(lvl) {
     state.level = lvl;
     rhythm.beatTimer = 0;
+    rhythm.beatInterval = lvl >= 4 ? 0.85 : 1.2;
     rhythm.step = 0;
     rhythm.gateUnlocked = false;
     exitGate.open = false;
@@ -236,9 +238,10 @@
       ];
       rhythm.sequence = [0, 1, 2, 3];
       contaminationZones = [
-        { baseX: 260, baseY: H - 86, x: 260, y: H - 86, radius: 42, rangeX: 90, speed: 0.9, phase: 0 },
-        { baseX: W - 260, baseY: 185, x: W - 260, y: 185, radius: 40, rangeX: 85, speed: 1.05, phase: 2.1 },
-        { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 110, speed: 0.8, phase: 4.2 }
+        { baseX: 240, baseY: H - 86, x: 240, y: H - 86, radius: 42, rangeX: 95, speed: 1.05, phase: 0 },
+        { baseX: W - 240, baseY: 185, x: W - 240, y: 185, radius: 40, rangeX: 90, speed: 1.2, phase: 1.8 },
+        { baseX: W / 2, baseY: H - 48, x: W / 2, y: H - 48, radius: 38, rangeX: 120, speed: 0.95, phase: 3.4 },
+        { baseX: W / 2, baseY: 260, x: W / 2, y: 260, radius: 36, rangeX: 100, speed: 1.15, phase: 5.0 }
       ];
     }
     updateHud();
@@ -633,6 +636,10 @@
 
     for (const plat of platforms) {
       if (plat.collapsed) continue;
+      if (plat.activeFromLevel && state.level < plat.activeFromLevel) continue;
+      if (plat.moving) {
+        plat.x = plat.baseX + Math.sin(state.time * plat.speed + plat.phase) * plat.rangeX;
+      }
       const withinX = player.x + player.w > plat.x + 4 && player.x < plat.x + plat.w - 4;
       const newBottom = player.y + player.h;
       if (withinX && player.vy >= 0 && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
@@ -1001,6 +1008,12 @@
     drawWoodenPlatform(W - 208, 224, 180);
     drawWoodenPlatform(24, H - 56, 260);
     drawWoodenPlatform(W - 284, H - 56, 260);
+
+    // Moving platforms (Level 4+)
+    for (const plat of platforms) {
+      if (!plat.moving || (plat.activeFromLevel && state.level < plat.activeFromLevel)) continue;
+      drawWoodenPlatform(plat.x, plat.y, plat.w);
+    }
 
     // Unstable floor platforms
     for (const plat of platforms) {
