@@ -76,7 +76,32 @@
     bloomGlow: 0
   };
 
-  // Player-controlled Brass Solenoid
+  // Wooden conservatory platforms (used for both rendering and collision)
+  const platforms = [
+    { x: 28, y: 224, w: 180, h: 16 },
+    { x: W - 208, y: 224, w: 180, h: 16 },
+    { x: 24, y: H - 56, w: 260, h: 16 },
+    { x: W - 284, y: H - 56, w: 260, h: 16 },
+    { x: 0, y: H - 16, w: W, h: 16, isFloor: true }
+  ];
+
+  // Controllable pixel-art player character
+  const player = {
+    x: W / 2 - 120,
+    y: H - 64,
+    w: 24,
+    h: 36,
+    vx: 0,
+    vy: 0,
+    speed: 290,
+    jumpForce: 540,
+    gravity: 1350,
+    grounded: false,
+    facing: 1,
+    walkCycle: 0
+  };
+
+  // Player-controlled Brass Solenoid (held/guided near player)
   const solenoid = {
     x: W / 2,
     y: H / 2 + 130,
@@ -121,8 +146,16 @@
     state.pulseCooldown = 0;
     state.shake = 0;
 
-    solenoid.x = W / 2;
-    solenoid.y = H / 2 + 130;
+    player.x = W / 2 - 120;
+    player.y = H - 64;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.facing = 1;
+    player.walkCycle = 0;
+
+    solenoid.x = player.x + 28;
+    solenoid.y = player.y - 10;
     solenoid.vx = 0;
     solenoid.vy = 0;
     solenoid.attracting = false;
@@ -275,6 +308,11 @@
     keys.add(key);
     if (key === " " && state.running) {
       e.preventDefault();
+      if (player.grounded) {
+        player.vy = -player.jumpForce;
+        player.grounded = false;
+        playTone(420, 0.09, "sine", 0.06);
+      }
     }
     if ((key === "e" || key === "shift") && state.running) {
       triggerRepelPulse();
@@ -332,32 +370,51 @@
       }
     }
 
-    // Solenoid movement (keyboard + optional pointer follow)
+    // Player horizontal movement (A/D or Left/Right)
     let moveX = 0;
-    let moveY = 0;
-    if (keys.has("w") || keys.has("arrowup")) moveY -= 1;
-    if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
     if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
     if (keys.has("d") || keys.has("arrowright")) moveX += 1;
 
-    if (moveX !== 0 || moveY !== 0) {
-      pointer.active = false;
-      const len = Math.hypot(moveX, moveY);
-      solenoid.vx = (moveX / len) * 320;
-      solenoid.vy = (moveY / len) * 320;
-    } else if (pointer.active) {
-      const dx = pointer.x - solenoid.x;
-      const dy = pointer.y - solenoid.y;
-      solenoid.vx = dx * 9;
-      solenoid.vy = dy * 9;
+    const targetVx = moveX * player.speed;
+    const accel = player.grounded ? 18 : 11;
+    player.vx += (targetVx - player.vx) * Math.min(1, accel * dt);
+    if (Math.abs(player.vx) < 2 && moveX === 0) player.vx = 0;
+    if (moveX !== 0) {
+      player.facing = moveX;
+      player.walkCycle += dt * 12;
     } else {
-      solenoid.vx *= 0.85;
-      solenoid.vy *= 0.85;
+      player.walkCycle = 0;
     }
 
-    solenoid.x = Math.max(28, Math.min(W - 28, solenoid.x + solenoid.vx * dt));
-    solenoid.y = Math.max(28, Math.min(H - 28, solenoid.y + solenoid.vy * dt));
-    solenoid.attracting = pointer.down || keys.has(" ");
+    // Apply gravity
+    player.vy += player.gravity * dt;
+
+    // Horizontal step & bounds
+    player.x += player.vx * dt;
+    player.x = Math.max(12, Math.min(W - player.w - 12, player.x));
+
+    // Vertical step & platform collision detection
+    const prevBottom = player.y + player.h;
+    player.y += player.vy * dt;
+    player.grounded = false;
+
+    for (const plat of platforms) {
+      const withinX = player.x + player.w > plat.x + 4 && player.x < plat.x + plat.w - 4;
+      const newBottom = player.y + player.h;
+      if (withinX && player.vy >= 0 && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+        player.y = plat.y - player.h;
+        player.vy = 0;
+        player.grounded = true;
+        break;
+      }
+    }
+
+    // Solenoid smoothly follows player (or mouse when aiming)
+    const anchorX = player.x + player.w / 2 + player.facing * 26;
+    const anchorY = player.y + 14;
+    solenoid.x += (anchorX - solenoid.x) * Math.min(1, 14 * dt);
+    solenoid.y += (anchorY - solenoid.y) * Math.min(1, 14 * dt);
+    solenoid.attracting = pointer.down;
     solenoid.coilAngle += dt * (solenoid.attracting ? 8 : 2);
 
     // Spawning
@@ -788,6 +845,32 @@
     }
   }
 
+  function drawPlayer() {
+    ctx.save();
+    const x = Math.round(player.x / P) * P;
+    const y = Math.round(player.y / P) * P;
+    const step = player.grounded && Math.abs(player.vx) > 20 ? Math.round(Math.sin(player.walkCycle) * 4) : 0;
+
+    // Boots
+    px(x + 4, y + 30 + (step > 0 ? -2 : 0), 6, 6, "#4a2c18");
+    px(x + 14, y + 30 + (step < 0 ? -2 : 0), 6, 6, "#4a2c18");
+
+    // Botanist coat
+    px(x + 4, y + 14, 16, 16, "#2e6f56");
+    px(x + 8, y + 16, 8, 12, "#c9a252");
+
+    // Head & wide-brim conservatory hat
+    px(x + 6, y + 4, 12, 10, "#f2cba5");
+    px(x + 2, y + 2, 20, 4, "#7a4b2a");
+    px(x + 6, y - 2, 12, 4, "#9e663b");
+
+    // Eyes (facing direction)
+    const eyeX = player.facing >= 0 ? x + 13 : x + 7;
+    px(eyeX, y + 8, 3, 3, "#14221c");
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -800,6 +883,7 @@
     drawConservatoryBackdrop();
     drawTerrarium();
     drawEntities();
+    drawPlayer();
     drawSolenoid();
 
     ctx.restore();
