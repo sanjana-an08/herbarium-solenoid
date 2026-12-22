@@ -89,6 +89,8 @@
     { x: W - 208, y: 224, w: 180, h: 16 },
     { x: 24, y: H - 56, w: 260, h: 16 },
     { x: W - 284, y: H - 56, w: 260, h: 16 },
+    { x: 280, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
+    { x: W - 376, y: 310, w: 96, h: 16, unstable: true, triggered: false, timer: 2.0, collapsed: false },
     { x: 0, y: H - 16, w: W, h: 16, isFloor: true }
   ];
 
@@ -204,6 +206,14 @@
     rhythm.beatTimer = 0;
     rhythm.step = 0;
     rhythm.gateUnlocked = false;
+
+    for (const plat of platforms) {
+      if (plat.unstable) {
+        plat.triggered = false;
+        plat.timer = 2.0;
+        plat.collapsed = false;
+      }
+    }
 
     for (let i = 0; i < 4; i++) {
       spawnSpore();
@@ -553,13 +563,29 @@
     player.grounded = false;
 
     for (const plat of platforms) {
+      if (plat.collapsed) continue;
       const withinX = player.x + player.w > plat.x + 4 && player.x < plat.x + plat.w - 4;
       const newBottom = player.y + player.h;
       if (withinX && player.vy >= 0 && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
         player.y = plat.y - player.h;
         player.vy = 0;
         player.grounded = true;
+        if (plat.unstable && !plat.triggered) {
+          plat.triggered = true;
+        }
         break;
+      }
+    }
+
+    // Update unstable platform countdowns
+    for (const plat of platforms) {
+      if (plat.unstable && plat.triggered && !plat.collapsed) {
+        plat.timer -= dt;
+        if (plat.timer <= 0) {
+          plat.collapsed = true;
+          emitParticles(plat.x + plat.w / 2, plat.y + 8, "#a67c52", 14);
+          playTone(150, 0.2, "sawtooth", 0.07);
+        }
       }
     }
 
@@ -855,6 +881,24 @@
     drawWoodenPlatform(W - 208, 224, 180);
     drawWoodenPlatform(24, H - 56, 260);
     drawWoodenPlatform(W - 284, H - 56, 260);
+
+    // Unstable floor platforms
+    for (const plat of platforms) {
+      if (!plat.unstable || plat.collapsed) continue;
+      const jitter = plat.triggered ? Math.round(Math.sin(state.time * 40) * 2) : 0;
+      const ux = plat.x + jitter;
+      px(ux, plat.y, plat.w, plat.h, plat.triggered ? "#8c5338" : "#6b5b4b");
+      px(ux, plat.y, plat.w, 4, plat.triggered ? "#e06c75" : "#9c8873");
+      // Cracks
+      px(ux + 24, plat.y + 4, 4, 8, "#2b1d14");
+      px(ux + 56, plat.y + 6, 4, 10, "#2b1d14");
+      if (plat.triggered) {
+        ctx.fillStyle = "#f6d56f";
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${Math.max(0, plat.timer).toFixed(1)}s`, ux + plat.w / 2, plat.y - 6);
+      }
+    }
 
     // Colourful potted flowers on platforms
     drawPixelPot(76, 224, "#ff7b89", "#ffe066");   // Coral rose
